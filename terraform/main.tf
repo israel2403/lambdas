@@ -11,11 +11,11 @@ locals {
   }
   function_env = {
     export-corpus = merge(local.service_env, {
-      S3_ENDPOINT    = var.s3_endpoint
-      S3_ACCESS_KEY  = var.s3_access_key
-      S3_SECRET_KEY  = var.s3_secret_key
-      CORPUS_API     = var.corpus_api
-      TZ_NAME        = var.time_zone
+      S3_ENDPOINT   = var.s3_endpoint
+      S3_ACCESS_KEY = var.s3_access_key
+      S3_SECRET_KEY = var.s3_secret_key
+      CORPUS_API    = var.corpus_api
+      TZ_NAME       = var.time_zone
     })
     admin-summary = merge(local.service_env, {
       GOALS_API          = var.goals_api

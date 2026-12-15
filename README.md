@@ -1,33 +1,46 @@
-# lambdas
+# Náhuatl corpus Lambdas
 
-Python 3.13 Lambdas for the Náhuatl corpus platform, run in **LocalStack** on rocky2 (phase 6), and the
-Terraform that creates their AWS resources. The same Terraform targets real AWS by removing the LocalStack
-endpoints and fake credentials in `terraform/providers.tf`.
-
-| Function | Trigger | Does (phase 6.2) |
+| Function | Trigger | Behavior |
 |---|---|---|
-| `send-push` | SQS `notifications-delivery` (DLQ after 5 receives) | Delivers a push (FCM, phase 5b) for notification-service |
-| `export-corpus` | EventBridge Scheduler, 02:00 America/Mexico_City | Freezes a corpus release and copies its takes to `corpus-releases/` |
-| `admin-summary` | EventBridge Scheduler, 08:00 America/Mexico_City | Emails the daily admin summary (A1) through SES |
+| `send-push` | SQS `notifications-delivery`, batches of 10 | Records delivery IDs by default. Configured FCM delivery uses HTTP v1. Failed items are retried independently and move to the DLQ after five receives. |
+| `export-corpus` | 02:00 America/Mexico_City | Freezes the day's corpus release and publishes its audio, CSV, and completion manifest. |
+| `admin-summary` | 08:00 America/Mexico_City | Emails C3 contributor and S2 specialist cases through SES. Empty summaries produce a log entry. |
 
-Today the handlers are stubs that log a count and return; phase 6.2 adds the behaviour and moto tests.
+The exporter uses `YYYY.MM.DD` in the schedule's time zone or an explicit
+`release` from the event. It reuses existing releases and verifies their frozen
+membership before writing. A release with unavailable frozen entries fails
+instead of publishing a partial dataset. A SHA-256 bucket of the speaker
+pseudonym assigns the train, dev, or test split. Cleaned copies, when present,
+use a separate `_cleaned.wav` filename in the same split. Metadata includes each
+exported audio file. Existing destination objects of the same size are reused.
+`manifest.json` is the release's completion marker.
 
-## Where things run
+FCM requires both `FCM_PROJECT_ID` and `FCM_CREDENTIALS`. Phase 5b must add
+`deviceToken` to delivery requests after resolving a registered device for
+the user. The configured sender treats deliveries without that token as
+failed items. Its RS256 signer uses the Linux Lambda runtime's OpenSSL 3
+library via the Python standard library.
 
-- LocalStack: Podman on rocky2, `http://192.168.1.20:4566` (rocky-1 and pods only; see the infrastructure
-  README, "LocalStack (phase 6)"). The laptop cannot reach it, so Terraform runs on rocky-1 in the official
-  container (`scripts/tf.sh`).
-- The Lambdas reach in-cluster services by name through CoreDNS: S3 at
-  `http://storage-filer.storage.svc.cluster.local:8333` (`S3_ENDPOINT`), corpus-service (`CORPUS_API`).
-  Their S3 credentials will come from the storage identities (phase 6.2), never from this repository.
+## Configuration and checks
 
-## Commands
+The two scheduled functions authenticate to identity-service with the service
+account used by the Lambdas. It needs ADMIN for the current corpus release and
+goals summary endpoints. Export uses the `corpus-export` S3 identity. The
+summary uses the configured SES sender and comma-separated recipients.
+
+`scripts/tf.sh` runs Terraform on rocky-1. It loads `email`, `password`, and
+`summaryRecipients` from `lambdas/lambda-service-account` and the storage keys
+from `storage/s3-corpus-export`. Terraform variables and container environment
+carry those values. Keep the Terraform state on rocky-1 because it contains
+the function configuration. Terraform packages `functions/common/` into
+each handler archive. The functions log JSON with request IDs and operational
+counts or delivery IDs.
 
 ```sh
-uv run --with pytest --python 3.13 pytest -q tests     # unit tests
-scripts/tf.sh plan                                     # on rocky-1, against LocalStack
-scripts/tf.sh apply
-scripts/tf.sh output
+uv run pytest
+scripts/tf.sh plan
 ```
 
-Rule: functions log ids and counts only, never message bodies, tokens or personal data.
+Terraform targets LocalStack. The functions use the in-cluster identity,
+goals, corpus, and SeaweedFS service endpoints. `SES_ENDPOINT` can override
+the Lambda runtime's SES endpoint.

@@ -1,0 +1,12 @@
+[project]
+name = "nahuatl-lambdas"
+version = "0.1.0"
+requires-python = ">=3.13,<3.14"
+dependencies = []
+
+[dependency-groups]
+dev = ["boto3==1.42.0", "moto[s3,ses,sqs]==5.1.18", "pytest==8.4.2"]
+
+[tool.pytest.ini_options]
+pythonpath = ["functions"]
+testpaths = ["tests"]

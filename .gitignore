@@ -1,0 +1,14 @@
+.terraform/
+*.tfstate
+*.tfstate.*
+.terraform.lock.hcl.bak
+build/
+__pycache__/
+.venv/
+.pytest_cache/
+
+# Local agent instructions and plans (not part of the repository)
+CLAUDE.md
+AGENTS.md
+docs/tasks/
+docs/PLAN-*.md

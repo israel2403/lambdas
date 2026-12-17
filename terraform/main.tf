@@ -24,7 +24,7 @@ locals {
       SUMMARY_RECIPIENTS = var.summary_recipients
     })
     send-push = {
-      FCM_PROJECT_ID  = var.fcm_project_id
+      FCM_PROJECT_ID  = "nahuatl-corpus"
       FCM_CREDENTIALS = var.fcm_credentials
     }
   }

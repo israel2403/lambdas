@@ -29,8 +29,8 @@ def test_push_retries_only_malformed_and_failed_items(monkeypatch, capsys):
     output = capsys.readouterr().out
     rows = [json.loads(line) for line in output.splitlines()]
     assert all(row["request"]["id"] == "request-id" for row in rows)
-    assert rows[0]["notificationId"] == first["notificationId"]
-    assert all(value[field] not in output for value in [first, failing] for field in ("title", "body"))
+    assert rows[0]["message"] == "Delivery recorded"
+    assert all(value[field] not in output for value in [first, failing] for field in ("title", "body", "userId", "notificationId"))
 
 
 def test_identity_refreshes_once_and_keeps_credentials_out_of_logs(monkeypatch, capsys):
@@ -98,7 +98,9 @@ def test_fcm_uses_registered_device_and_does_not_log_tokens(monkeypatch, capsys)
     assert push.handler({"Records": [{"messageId": "one", "body": json.dumps(delivery_request)}]}, None) == {
         "batchItemFailures": []}
     assert len(calls) == 2
-    assert access not in capsys.readouterr().out
+    output = capsys.readouterr().out
+    assert access not in output
+    assert delivery_request["deviceToken"] not in output
 
 
 def test_export_publishes_metadata_after_audio_and_reuses_completed_release(monkeypatch):
@@ -160,3 +162,32 @@ def test_export_publishes_metadata_after_audio_and_reuses_completed_release(monk
     assert row["split"] == exporter.speaker_split(speaker)
     assert row["text_original"] == "atl"
     assert {exporter.speaker_split(str(i)) for i in range(100)} == {"train", "dev", "test"}
+
+
+def test_fcm_retries_only_non_device_errors(monkeypatch, capsys):
+    from io import BytesIO
+    from urllib.error import HTTPError
+
+    request = delivery()
+    token = request["deviceToken"] = str(uuid4())
+    sender = push.FcmSender("fixture-project", {}, None)
+    sender.token = str(uuid4())
+    monkeypatch.setattr(push, "make_sender", lambda _: sender)
+
+    cases = iter([(404, "UNREGISTERED"), (400, "INVALID_ARGUMENT"),
+                  (400, None), (404, None), (503, None)])
+
+    class Opener:
+        def open(self, request, timeout):
+            status, code = next(cases)
+            error = {"message": token}
+            if code:
+                error["details"] = [{"@type": "type.googleapis.com/google.firebase.fcm.v1.FcmError",
+                                     "errorCode": code}]
+            raise HTTPError(request.full_url, status, token, {}, BytesIO(json.dumps({"error": error}).encode()))
+
+    monkeypatch.setattr(runtime, "build_opener", lambda _: Opener())
+    records = [{"messageId": str(i), "body": json.dumps(request)} for i in range(5)]
+    assert push.handler({"Records": records}, None)["batchItemFailures"] == [
+        {"itemIdentifier": str(i)} for i in range(2, 5)]
+    assert token not in capsys.readouterr().out

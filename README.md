@@ -2,7 +2,7 @@
 
 | Function | Trigger | Behavior |
 |---|---|---|
-| `send-push` | SQS `notifications-delivery`, batches of 10 | Records delivery IDs by default. Configured FCM delivery uses HTTP v1. Failed items are retried independently and move to the DLQ after five receives. |
+| `send-push` | SQS `notifications-delivery`, batches of 10 | Sends Android data messages via FCM HTTP v1. Invalid device tokens are acknowledged. Other failures are retried independently and move to the DLQ after five receives. |
 | `export-corpus` | 02:00 America/Mexico_City | Freezes the day's corpus release and publishes its audio, CSV, and completion manifest. |
 | `admin-summary` | 08:00 America/Mexico_City | Emails C3 contributor and S2 specialist cases through SES. Empty summaries produce a log entry. |
 
@@ -15,11 +15,11 @@ use a separate `_cleaned.wav` filename in the same split. Metadata includes each
 exported audio file. Existing destination objects of the same size are reused.
 `manifest.json` is the release's completion marker.
 
-FCM requires both `FCM_PROJECT_ID` and `FCM_CREDENTIALS`. Phase 5b must add
-`deviceToken` to delivery requests after resolving a registered device for
-the user. The configured sender treats deliveries without that token as
-failed items. Its RS256 signer uses the Linux Lambda runtime's OpenSSL 3
-library via the Python standard library.
+Terraform sets `FCM_PROJECT_ID` to `nahuatl-corpus`. The server-side wrapper
+reads `FCM_CREDENTIALS` from `lambdas/fcm-service-account` using the
+`credentials.json` key. Delivery requests contain the registered Android token.
+The RS256 signer uses the Linux Lambda runtime's OpenSSL 3 library via the
+Python standard library.
 
 ## Configuration and checks
 

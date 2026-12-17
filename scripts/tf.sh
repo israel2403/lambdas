@@ -42,9 +42,11 @@ if [[ $action == plan || $action == apply || $action == destroy ]]; then
     TF_VAR_s3_access_key=$(secret_key storage s3-corpus-export accessKey)
     TF_VAR_s3_secret_key=$(secret_key storage s3-corpus-export secretKey)
     TF_VAR_summary_recipients=${TF_VAR_summary_recipients:-$(secret_key lambdas lambda-service-account summaryRecipients)}
+    TF_VAR_fcm_credentials=$(secret_key lambdas fcm-service-account 'credentials\.json')
+    export TF_VAR_fcm_credentials
     export TF_VAR_service_email TF_VAR_service_password TF_VAR_s3_access_key TF_VAR_s3_secret_key TF_VAR_summary_recipients
     vars=(-e TF_VAR_service_email -e TF_VAR_service_password -e TF_VAR_s3_access_key
-        -e TF_VAR_s3_secret_key -e TF_VAR_summary_recipients -e TF_VAR_fcm_project_id -e TF_VAR_fcm_credentials)
+        -e TF_VAR_s3_secret_key -e TF_VAR_summary_recipients -e TF_VAR_fcm_credentials)
 fi
 
 run=(docker run --rm -u "$(id -u):$(id -g)" -v "$PWD:/w" -w /w/terraform -e HOME=/tmp)

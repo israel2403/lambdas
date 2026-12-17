@@ -7,7 +7,7 @@ from typing import Protocol
 from urllib.parse import urlencode
 from uuid import UUID
 
-from common.runtime import http_json, log
+from common.runtime import HttpStatus, http_json, log
 from common.signing import sign_rs256
 
 TOKEN_URL = "https://oauth2.googleapis.com/token"
@@ -22,8 +22,7 @@ class RecordOnlySender:
         self.context = context
 
     def send(self, delivery):
-        log("send-push", self.context, "Delivery recorded", userId=delivery["userId"],
-            notificationId=delivery["notificationId"])
+        log("send-push", self.context, "Delivery recorded")
 
 
 def b64(data):
@@ -31,7 +30,8 @@ def b64(data):
 
 
 class FcmSender:
-    def __init__(self, project, credentials):
+    def __init__(self, project, credentials, context):
+        self.context = context
         self.project = project
         self.credentials = credentials
         self.token = None
@@ -53,24 +53,29 @@ class FcmSender:
         return self.token
 
     def send(self, delivery):
-        # A trusted producer must resolve the user's registered device in phase 5b.
         device = delivery.get("deviceToken")
         if not isinstance(device, str) or not device:
             raise ValueError("FCM delivery requires a registered device token")
         if not self.project or any(ch not in "abcdefghijklmnopqrstuvwxyz0123456789-" for ch in self.project):
             raise ValueError("Invalid FCM project")
-        message = {"message": {"token": device, "notification": {
-            "title": delivery["title"], "body": delivery["body"],
-        }, "data": {"notificationId": delivery["notificationId"], "deepLink": delivery["deepLink"]}}}
-        http_json(f"https://fcm.googleapis.com/v1/projects/{self.project}/messages:send",
-                  method="POST", headers={"Authorization": "Bearer " + self.access_token(),
-                                          "Content-Type": "application/json"},
-                  body=json.dumps(message).encode())
+        message = {"message": {"token": device, "android": {"priority": "HIGH"}, "data": {
+            field: delivery[field] for field in ("userId", "title", "body", "notificationId", "deepLink")
+        }}}
+        try:
+            http_json(f"https://fcm.googleapis.com/v1/projects/{self.project}/messages:send",
+                      method="POST", headers={"Authorization": "Bearer " + self.access_token(),
+                                              "Content-Type": "application/json"},
+                      body=json.dumps(message).encode(), classify_fcm=True)
+        except HttpStatus as error:
+            if not ((error.status == 404 and error.fcm_status == "UNREGISTERED")
+                    or (error.status == 400 and error.fcm_status == "INVALID_ARGUMENT")):
+                raise
+            log("send-push", self.context, "Delivery skipped for invalid device")
 
 
 def make_sender(context):
     project, credentials = os.environ.get("FCM_PROJECT_ID"), os.environ.get("FCM_CREDENTIALS")
-    return FcmSender(project, json.loads(credentials)) if project and credentials else RecordOnlySender(context)
+    return FcmSender(project, json.loads(credentials), context) if project and credentials else RecordOnlySender(context)
 
 
 def handler(event, context):

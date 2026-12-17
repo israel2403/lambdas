@@ -66,11 +66,6 @@ variable "goals_api" {
   default = "http://goals-service.goals.svc.cluster.local"
 }
 
-variable "fcm_project_id" {
-  type    = string
-  default = ""
-}
-
 variable "fcm_credentials" {
   type      = string
   sensitive = true

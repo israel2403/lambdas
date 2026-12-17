@@ -21,9 +21,10 @@ def log(service, context, message, **counts):
 
 
 class HttpStatus(RuntimeError):
-    def __init__(self, status):
+    def __init__(self, status, fcm_status=None):
         super().__init__(f"HTTP request failed ({status})")
         self.status = status
+        self.fcm_status = fcm_status
 
 
 class NoRedirects(HTTPRedirectHandler):
@@ -31,14 +32,23 @@ class NoRedirects(HTTPRedirectHandler):
         return None
 
 
-def http_json(url, *, method="GET", headers=None, body=None):
+def http_json(url, *, method="GET", headers=None, body=None, classify_fcm=False):
     try:
         request = Request(url, data=body, headers=headers or {}, method=method)
         with build_opener(NoRedirects()).open(request, timeout=20) as response:
             return json.load(response)
     except HTTPError as error:
-        error.close()
-        raise HttpStatus(error.code) from None
+        status = None
+        with error:
+            if classify_fcm and error.code in (400, 404):
+                try:
+                    details = json.loads(error.read(65536))["error"]["details"]
+                    status = next((item.get("errorCode") for item in details
+                                   if item.get("@type") == "type.googleapis.com/google.firebase.fcm.v1.FcmError"
+                                   and item.get("errorCode") in ("UNREGISTERED", "INVALID_ARGUMENT")), None)
+                except (ValueError, KeyError, TypeError, AttributeError, OSError):
+                    pass
+        raise HttpStatus(error.code, status) from None
     except (URLError, ValueError, OSError):
         raise RuntimeError("HTTP request or response failed") from None
 

@@ -4,10 +4,29 @@ locals {
     export-corpus = { dir = "export_corpus", timeout = 900, memory = 512 }
     admin-summary = { dir = "admin_summary", timeout = 120, memory = 128 }
   }
-  common_env = {
-    S3_ENDPOINT = var.s3_endpoint
-    CORPUS_API  = var.corpus_api
-    TZ_NAME     = var.time_zone
+  service_env = {
+    IDENTITY_API     = var.identity_api
+    SERVICE_EMAIL    = var.service_email
+    SERVICE_PASSWORD = var.service_password
+  }
+  function_env = {
+    export-corpus = merge(local.service_env, {
+      S3_ENDPOINT   = var.s3_endpoint
+      S3_ACCESS_KEY = var.s3_access_key
+      S3_SECRET_KEY = var.s3_secret_key
+      CORPUS_API    = var.corpus_api
+      TZ_NAME       = var.time_zone
+    })
+    admin-summary = merge(local.service_env, {
+      GOALS_API          = var.goals_api
+      SES_ENDPOINT       = var.ses_endpoint
+      SUMMARY_SENDER     = var.summary_sender
+      SUMMARY_RECIPIENTS = var.summary_recipients
+    })
+    send-push = {
+      FCM_PROJECT_ID  = var.fcm_project_id
+      FCM_CREDENTIALS = var.fcm_credentials
+    }
   }
 }
 
@@ -67,9 +86,18 @@ resource "aws_iam_role_policy" "lambda" {
 data "archive_file" "function" {
   for_each    = local.functions
   type        = "zip"
-  source_dir  = "${path.module}/../functions/${each.value.dir}"
   output_path = "${path.module}/build/${each.key}.zip"
-  excludes    = ["__pycache__"]
+  source {
+    filename = "handler.py"
+    content  = file("${path.module}/../functions/${each.value.dir}/handler.py")
+  }
+  dynamic "source" {
+    for_each = fileset("${path.module}/../functions/common", "*.py")
+    content {
+      filename = "common/${source.value}"
+      content  = file("${path.module}/../functions/common/${source.value}")
+    }
+  }
 }
 
 resource "aws_cloudwatch_log_group" "function" {
@@ -88,7 +116,7 @@ resource "aws_lambda_function" "function" {
   source_code_hash = data.archive_file.function[each.key].output_base64sha256
   timeout          = each.value.timeout
   memory_size      = each.value.memory
-  environment { variables = local.common_env }
+  environment { variables = local.function_env[each.key] }
   depends_on = [aws_cloudwatch_log_group.function, aws_iam_role_policy.lambda]
 }
 

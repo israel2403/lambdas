@@ -30,3 +30,55 @@ variable "corpus_api" {
   type    = string
   default = "http://corpus-service.corpus.svc.cluster.local:8080"
 }
+
+variable "service_email" {
+  type      = string
+  sensitive = true
+}
+
+variable "service_password" {
+  type      = string
+  sensitive = true
+}
+
+variable "s3_access_key" {
+  type      = string
+  sensitive = true
+}
+
+variable "s3_secret_key" {
+  type      = string
+  sensitive = true
+}
+
+variable "summary_recipients" {
+  type      = string
+  sensitive = true
+}
+
+variable "identity_api" {
+  type    = string
+  default = "http://identity-service.identity-staging.svc.cluster.local"
+}
+
+variable "goals_api" {
+  type    = string
+  default = "http://goals-service.goals.svc.cluster.local"
+}
+
+variable "fcm_project_id" {
+  type    = string
+  default = ""
+}
+
+variable "fcm_credentials" {
+  type      = string
+  sensitive = true
+  default   = ""
+}
+
+variable "ses_endpoint" {
+  description = "Optional SES endpoint override. The Lambda SDK otherwise uses its runtime configuration."
+  type        = string
+  default     = ""
+}

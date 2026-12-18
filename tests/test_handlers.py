@@ -160,6 +160,8 @@ def test_export_publishes_metadata_after_audio_and_reuses_completed_release(monk
     csv_bytes = storage.objects["corpus-releases", f"{release}/metadata.csv"]
     [row] = list(csv.DictReader(io.StringIO(csv_bytes.decode())))
     assert row["split"] == exporter.speaker_split(speaker)
+    assert row["speaker"] == exporter.public_speaker(speaker)
+    assert speaker not in csv_bytes.decode() and all(speaker not in key for _, key in storage.objects)
     assert row["text_original"] == "atl"
     assert {exporter.speaker_split(str(i)) for i in range(100)} == {"train", "dev", "test"}
 

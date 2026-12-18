@@ -44,3 +44,49 @@ scripts/tf.sh plan
 Terraform targets LocalStack. The functions use the in-cluster identity,
 goals, corpus, and SeaweedFS service endpoints. `SES_ENDPOINT` can override
 the Lambda runtime's SES endpoint.
+
+## publish-kaggle
+
+The nightly Kubernetes job runs `publish_kaggle/publish.py` in its own image.
+Build it with `docker build -t publish-kaggle:dev publish_kaggle`. The image
+runs as UID/GID 10001 with a read-only root filesystem. Mount a writable
+`emptyDir` at `/work` (sized for the staged audio plus compressed archives)
+and a read-only Secret volume at `KAGGLE_CONFIG_DIR` (default `/etc/kaggle`).
+
+Set `S3_ENDPOINT`, `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` using the
+corpus-export storage identity, and `KAGGLE_DATASET` to the intended
+`owner/dataset-slug`. `BUCKET` defaults to `corpus-releases`.
+The mounted Secret must contain a `kaggle.json` file with the legacy
+`username` and `key` fields, readable by UID/GID 10001. The pinned
+[Kaggle 2.2.5 API](https://github.com/Kaggle/kaggle-api/tree/v2.2.5) can also
+authenticate with an API token, but this job uses the mounted legacy
+configuration. That authentication reads the file; archive and resumable
+upload state use `TMPDIR=/work/tmp`. No credential material is logged.
+Store the Secret via the existing secret-management workflow.
+
+The publisher selects the latest dated release with a completion manifest and
+uses the sum of its train/dev/test **file counts** (including cleaned copies).
+A matching release and count in `corpus-releases/kaggle/state.json` skips all
+downloads of dataset files and Kaggle calls. Before any upload, the job
+checks column names, email-like values, speaker pseudonyms, split membership,
+safe audio paths, hashes and file counts. It uploads only the referenced
+audio, sanitized CSV, release counts and bilingual dataset card. Demographic
+columns are removed unless `INCLUDE_DEMOGRAPHICS=true`; the proposed licence
+is set by `LICENSE` (default `CC-BY-NC-SA-4.0`).
+
+Creation is always private, and an already-public dataset is rejected before
+versioning. The state is written only after Kaggle returns an accepted create
+or version response; Kaggle acknowledges version creation before processing
+finishes, so the recorded version is the next version number. The job never
+changes visibility or deletes previous versions.
+
+**Speaker-format prerequisite:** the current corpus-service implementation
+generates random UUIDv4 pseudonyms, and the exporter passes them through
+unchanged. Identity IDs are also UUIDs. As required by the publication
+privacy gate, UUID-shaped speaker values are rejected. Before using this
+job with real releases, give corpus pseudonyms a recognizable non-UUID
+format and regenerate the exported metadata/audio paths; the gate does
+not have access to the private identity mapping.
+
+Run `uv run pytest` to exercise the S3 flow using moto and mock the Kaggle
+API without uploading data.

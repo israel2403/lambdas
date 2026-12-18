@@ -23,6 +23,12 @@ def segment(value):
     return value
 
 
+def public_speaker(pseudo):
+    # corpus-service pseudonyms are random UUIDs, indistinguishable from identity user ids; the
+    # published label is a hash of the pseudonym in a format the Kaggle privacy gate can recognise.
+    return "spk-" + hashlib.sha256(pseudo.encode()).hexdigest()[:16]
+
+
 def speaker_split(speaker):
     bucket = int.from_bytes(hashlib.sha256(speaker.encode()).digest(), "big") % 100
     return "train" if bucket < 80 else "dev" if bucket < 90 else "test"
@@ -68,10 +74,11 @@ def export(api, s3, release, now):
         pseudo = segment(speaker["pseudoId"])
         entry_id = segment(entry["id"])
         split = speaker_split(pseudo)
+        label = public_speaker(pseudo)
         origin = attrs["provenance"]["source"]
         for take in attrs["takes"]:
             number = segment(str(take["number"]))
-            stem = f"audio/{split}/{pseudo}/{entry_id}_{number}"
+            stem = f"audio/{split}/{label}/{entry_id}_{number}"
             original = take["audio"]
             sources = [("recordings", original, stem + ".wav")]
             cleaned = take.get("cleaned")
@@ -84,7 +91,7 @@ def export(api, s3, release, now):
                     if bucket == "cleaned":
                         continue
                     raise RuntimeError("Original corpus audio is unavailable")
-                row = (file, entry_id, number, take["style"], pseudo, speaker.get("sex"), speaker.get("ageGroup"),
+                row = (file, entry_id, number, take["style"], label, speaker.get("sex"), speaker.get("ageGroup"),
                        attrs["variant"], attrs["category"], attrs["kind"], attrs["text"]["original"],
                        attrs["text"].get("spanish"), split, audio.get("sha256"), take["durationMs"],
                        {"recorded": "natural"}.get(origin, origin))

@@ -11,7 +11,7 @@ moto = pytest.importorskip("moto")
 
 from admin_summary.handler import email_summary
 from common.runtime import HttpStatus
-from export_corpus.handler import export, speaker_split
+from export_corpus.handler import export, public_speaker, speaker_split
 from send_push import handler as push
 
 
@@ -71,7 +71,7 @@ def test_export_reuses_release_copies_once_and_publishes_manifest_last():
     rows = list(csv.DictReader(io.StringIO(obj["Body"].read().decode())))
     assert len(rows) == 3
     assert {row["split"] for row in rows} == {speaker_split(speaker)}
-    assert {row["speaker"] for row in rows} == {speaker}
+    assert {row["speaker"] for row in rows} == {public_speaker(speaker)}
     assert all(row["text_original"] == "atl" and row["origin"] == "natural" for row in rows)
     assert any(row["file"].endswith("_cleaned.wav") and row["sha256"] == "b" for row in rows)
     manifest = s3.get_object(Bucket="corpus-releases", Key="2026.12.15/manifest.json")

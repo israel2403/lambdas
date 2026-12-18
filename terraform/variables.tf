@@ -28,7 +28,7 @@ variable "s3_endpoint" {
 
 variable "corpus_api" {
   type    = string
-  default = "http://corpus-service.corpus.svc.cluster.local:8080"
+  default = "http://corpus-service.corpus.svc.cluster.local"
 }
 
 variable "service_email" {

@@ -281,3 +281,20 @@ def test_api_token_file_is_preferred_and_validated(tmp_path, monkeypatch):
     monkeypatch.setitem(sys.modules, "kagglesdk.datasets.types.dataset_api_service", sdk)
     module.kaggle_client()
     assert os.environ["KAGGLE_API_TOKEN"] == "KGAT_fixture"
+
+
+@pytest.mark.parametrize("status", [403, 404])
+def test_missing_dataset_is_created_private_whether_kaggle_says_403_or_404(status):
+    api, factory = kaggle()
+    get = api.build_kaggle_client.return_value.__enter__.return_value.datasets.dataset_api_client.get_dataset
+    get.side_effect = http_error(status)
+    assert factory().dataset_info(DATASET) is None
+
+
+@pytest.mark.parametrize("status", [401, 429, 500])
+def test_other_lookup_errors_fail(status):
+    api, factory = kaggle()
+    get = api.build_kaggle_client.return_value.__enter__.return_value.datasets.dataset_api_client.get_dataset
+    get.side_effect = http_error(status)
+    with pytest.raises(RuntimeError):
+        factory().dataset_info(DATASET)

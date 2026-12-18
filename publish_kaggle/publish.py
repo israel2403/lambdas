@@ -290,7 +290,10 @@ class KagglePublisher:
             with self.api.build_kaggle_client() as client:
                 return client.datasets.dataset_api_client.get_dataset(request)
         except HTTPError as error:
-            if error.response is not None and error.response.status_code == 404:
+            # Kaggle answers 403 PERMISSION_DENIED, not 404, for a dataset that does not exist yet
+            # (it does not reveal private datasets). If one did exist, the private create would fail
+            # loudly instead of overwriting anything.
+            if error.response is not None and error.response.status_code in (403, 404):
                 return None
             raise RuntimeError("Kaggle dataset lookup failed") from None
 

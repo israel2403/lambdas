@@ -56,7 +56,8 @@ and a read-only Secret volume at `KAGGLE_CONFIG_DIR` (default `/etc/kaggle`).
 Set `S3_ENDPOINT`, `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` using the
 corpus-export storage identity, and `KAGGLE_DATASET` to the intended
 `owner/dataset-slug`. `BUCKET` defaults to `corpus-releases`.
-The mounted Secret must contain a `kaggle.json` file with the legacy
+The mounted Secret must contain either `token` (a named API token from
+kaggle.com/settings, preferred: revocable on its own) or a `kaggle.json` file with the legacy
 `username` and `key` fields, readable by UID/GID 10001. The pinned
 [Kaggle 2.2.5 API](https://github.com/Kaggle/kaggle-api/tree/v2.2.5) can also
 authenticate with an API token, but this job uses the mounted legacy

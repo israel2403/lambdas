@@ -1,3 +1,6 @@
+import types
+import sys
+import os
 import csv
 import hashlib
 import io
@@ -261,3 +264,20 @@ def test_main_returns_nonzero_without_logging_kaggle_errors(s3, tmp_path, monkey
     assert publisher.main(work=tmp_path) == 1
     assert state(s3) == previous
     assert "fixture-sensitive-error" not in capsys.readouterr().out
+
+
+def test_api_token_file_is_preferred_and_validated(tmp_path, monkeypatch):
+    import publish_kaggle.publish as module
+    monkeypatch.setenv("KAGGLE_CONFIG_DIR", str(tmp_path))
+    monkeypatch.delenv("KAGGLE_API_TOKEN", raising=False)
+    (tmp_path / "token").write_text("bad token\n")
+    with pytest.raises(RuntimeError):
+        module.kaggle_client()
+    assert "KAGGLE_API_TOKEN" not in os.environ
+    (tmp_path / "token").write_text("KGAT_fixture\n")
+    fake = types.ModuleType("kaggle"); fake.api = object()
+    sdk = types.ModuleType("kagglesdk.datasets.types.dataset_api_service"); sdk.ApiGetDatasetRequest = object
+    monkeypatch.setitem(sys.modules, "kaggle", fake)
+    monkeypatch.setitem(sys.modules, "kagglesdk.datasets.types.dataset_api_service", sdk)
+    module.kaggle_client()
+    assert os.environ["KAGGLE_API_TOKEN"] == "KGAT_fixture"

@@ -298,3 +298,11 @@ def test_other_lookup_errors_fail(status):
     get.side_effect = http_error(status)
     with pytest.raises(RuntimeError):
         factory().dataset_info(DATASET)
+
+
+def test_missing_dataset_after_a_publication_fails_instead_of_creating():
+    api, factory = kaggle()
+    api.build_kaggle_client.return_value.__enter__.return_value.datasets.dataset_api_client.get_dataset.side_effect = http_error(403)
+    with pytest.raises(RuntimeError):
+        factory().upload(DATASET, Path("."), "2027.01.08", 1, first=False)
+    api.dataset_create_new.assert_not_called()

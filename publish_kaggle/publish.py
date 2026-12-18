@@ -297,8 +297,12 @@ class KagglePublisher:
                 return None
             raise RuntimeError("Kaggle dataset lookup failed") from None
 
-    def upload(self, dataset_id, folder, release, entries):
+    def upload(self, dataset_id, folder, release, entries, first=True):
         existing = self.dataset_info(dataset_id)
+        if existing is None and not first:
+            # Published before (state.json exists) but now missing or refused: never create a second
+            # dataset silently.
+            raise RuntimeError("Published Kaggle dataset is missing or not accessible")
         if existing is None:
             version = 1
             response = self.api.dataset_create_new(str(folder), public=False, quiet=True, convert_to_csv=False, dir_mode="zip")
@@ -373,7 +377,7 @@ def publish(s3, bucket, dataset_id, work, *, include_demographics=False,
             variants = stage_release(s3, bucket, release, counts, dataset, Path(scratch), include_demographics)
         write_dataset_files(dataset, dataset_id, release, counts, variants, license_name, include_demographics)
         with quiet_kaggle():
-            version = kaggle_factory().upload(dataset_id, dataset, release, entries)
+            version = kaggle_factory().upload(dataset_id, dataset, release, entries, first=state is MISSING)
         state = {"release": release, "entries": entries, "datasetVersion": version,
                  "publishedAt": datetime.now(UTC).isoformat()}
         s3.put_object(Bucket=bucket, Key=STATE_KEY, Body=json.dumps(state).encode(), ContentType="application/json")

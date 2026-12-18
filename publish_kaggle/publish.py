@@ -318,13 +318,22 @@ def kaggle_client():
     # Importing kaggle authenticates, so keep this lazy until all validation succeeds.
     os.environ["VERBOSE"] = "false"
     os.environ["VERBOSE_OUTPUT"] = "false"
-    config = Path(os.environ["KAGGLE_CONFIG_DIR"]) / "kaggle.json"
-    with config.open(encoding="utf-8") as handle:
-        credentials = json.load(handle)
-    if not isinstance(credentials, dict) or any(
-        not isinstance(credentials.get(key), str) or not credentials[key] for key in ("username", "key")
-    ):
-        raise RuntimeError("Invalid Kaggle credentials configuration")
+    configured = Path(os.environ["KAGGLE_CONFIG_DIR"])
+    token_file = configured / "token"
+    if token_file.is_file():
+        # A named API token from kaggle.com/settings (revocable on its own). kaggle reads it from
+        # KAGGLE_API_TOKEN; it stays inside this process.
+        token = token_file.read_text(encoding="utf-8").strip()
+        if not token or any(c.isspace() for c in token):
+            raise RuntimeError("Invalid Kaggle API token")
+        os.environ["KAGGLE_API_TOKEN"] = token
+    else:
+        with (configured / "kaggle.json").open(encoding="utf-8") as handle:
+            credentials = json.load(handle)
+        if not isinstance(credentials, dict) or any(
+            not isinstance(credentials.get(key), str) or not credentials[key] for key in ("username", "key")
+        ):
+            raise RuntimeError("Invalid Kaggle credentials configuration")
     from kaggle import api
     from kagglesdk.datasets.types.dataset_api_service import ApiGetDatasetRequest
 

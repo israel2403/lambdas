@@ -11,7 +11,7 @@ if [[ ${1:-} != --on-rocky ]]; then
         exit 2
     fi
     ssh rocky "docker image inspect $image >/dev/null 2>&1" || docker save "$image" | ssh rocky 'docker load -q'
-    tar -cf - terraform/*.tf terraform/.terraform.lock.hcl functions scripts/tf.sh |
+    tar -cf - terraform/*.tf terraform/.terraform.lock.hcl functions scripts |
         ssh rocky 'mkdir -p ~/lambdas-tf && tar -C ~/lambdas-tf -xf -'
     printf -v remote_args ' %q' "$@"
     ssh -t rocky "cd ~/lambdas-tf && bash scripts/tf.sh --on-rocky$remote_args"

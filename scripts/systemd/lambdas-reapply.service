@@ -1,0 +1,10 @@
+[Unit]
+Description=Re-create the Lambdas in LocalStack when they are missing
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/bash %h/lambdas-tf/scripts/reapply-lost.sh
+TimeoutStartSec=20min
+Nice=10

@@ -45,6 +45,20 @@ Terraform targets LocalStack. The functions use the in-cluster identity,
 goals, corpus, and SeaweedFS service endpoints. `SES_ENDPOINT` can override
 the Lambda runtime's SES endpoint.
 
+LocalStack's free licence keeps no state, so a restart of rocky2 removes the
+functions, schedules and queues. On rocky-1 a systemd user timer runs
+`scripts/reapply-lost.sh` five minutes after boot and every ten minutes. When
+a function or schedule is missing, it applies the code last copied by
+`tf.sh` to `~/lambdas-tf`. Install or update it after `scripts/tf.sh apply`:
+
+```sh
+ssh rocky 'mkdir -p ~/.config/systemd/user &&
+  cp ~/lambdas-tf/scripts/systemd/lambdas-reapply.* ~/.config/systemd/user/ &&
+  systemctl --user daemon-reload &&
+  systemctl --user enable --now lambdas-reapply.timer'
+ssh rocky 'systemctl --user status lambdas-reapply.service'
+```
+
 ## publish-kaggle
 
 The nightly Kubernetes job runs `publish_kaggle/publish.py` in its own image.
